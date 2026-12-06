@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0f0f0f">
+<title>電卓</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE: invisible, a stock phone calculator
+   IDEA: the Pixel calculator itself, dark theme
+   PICTURE: the keypad and the big display
+   COLOUR and TYPE: near-black, three grays, white equals; system font
+   LAYOUT: full-height column, display on top, 4x5 round keys below */
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0f0f0f;color:#ececec;overflow:hidden;user-select:none;-webkit-user-select:none}
+body{font-family:system-ui,"Google Sans","Roboto",sans-serif;display:flex;flex-direction:column;height:100dvh}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;justify-content:space-between;align-items:center;padding:18px 18px 0 22px;height:64px}
+.ico{width:26px;height:26px;color:#a0a0a0}
+.disp{flex:1;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-end;padding:28px 22px 0;overflow:hidden}
+.prev{font-size:30px;color:#9a9a9a;min-height:40px;text-align:right;word-break:break-all}
+.expr{font-size:64px;line-height:1.15;text-align:right;word-break:break-all;color:#f2f2f2;font-weight:400}
+.cur{display:inline-block;width:2px;height:1.15em;background:#f2f2f2;vertical-align:top;margin-left:2px;animation:blink 1.05s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.pv{font-size:34px;color:#8a8a8a;min-height:44px;margin-top:6px}
+.mid{padding:0 0 10px 30px;height:46px;display:flex;align-items:center}
+</style>
+<div class="top">
+<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4.5h4.5"/><path d="M12 7.5V12l3 2"/></svg>
+<svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+</div>
+<div class="disp">
+<div class="prev" id="prev"></div>
+<div class="expr" id="expr"><span class="cur"></span></div>
+<div class="pv" id="pv"></div>
+</div>
+<div class="mid">
+<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9l5-5 5 5"/><path d="M7 15l5 5 5-5"/></svg>
+</div>
+<style>
+.pad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:0 6px max(18px,env(safe-area-inset-bottom))}
+.k{border:0;border-radius:999px;aspect-ratio:1/0.96;font:inherit;font-size:34px;display:flex;align-items:center;justify-content:center;transition:border-radius .18s ease,filter .18s;touch-action:manipulation;padding:0}
+.k:active{border-radius:30%;filter:brightness(1.18)}
+.n{background:#262626;color:#ececec}
+.o{background:#3a3a3a;color:#cfcfcf}
+.ac{background:#a6a6a6;color:#1b1b1b}
+.eq{background:#f6f6f6;color:#3a3a3a}
+.k svg{width:40px;height:40px}
+</style>
+<div class="pad" id="pad">
+<button class="k ac" data-k="ac">AC</button>
+<button class="k o" data-k="par">( )</button>
+<button class="k o" data-k="%">%</button>
+<button class="k o" data-k="÷">÷</button>
+<button class="k n" data-k="7">7</button>
+<button class="k n" data-k="8">8</button>
+<button class="k n" data-k="9">9</button>
+<button class="k o" data-k="×">×</button>
+<button class="k n" data-k="4">4</button>
+<button class="k n" data-k="5">5</button>
+<button class="k n" data-k="6">6</button>
+<button class="k o" data-k="−">−</button>
+<button class="k n" data-k="1">1</button>
+<button class="k n" data-k="2">2</button>
+<button class="k n" data-k="3">3</button>
+<button class="k o" data-k="+">+</button>
+<button class="k n" data-k="0">0</button>
+<button class="k n" data-k=".">.</button>
+<button class="k n" data-k="bs" aria-label="削除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M8.5 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H8.5L3 12z"/><path d="M11.5 9.5l5 5M16.5 9.5l-5 5"/></svg></button>
+<button class="k eq" data-k="=">=</button>
+</div>
+<script>
+{
+const KEY='mc_state_v1';
+const OPS='+−×÷';
+let e='',prev='',done=false,armed=false,N='';
+const $e=document.getElementById('expr'),$p=document.getElementById('prev'),$v=document.getElementById('pv');
+
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.armed&&/^\d+$/.test(s.n)){armed=true;N=s.n}}catch(_){}}
+function save(){try{armed?localStorage.setItem(KEY,JSON.stringify({armed:true,n:N})):localStorage.removeItem(KEY)}catch(_){}}
+
+function tokens(s){
+  const t=[];let i=0;
+  s=s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+  while(i<s.length){
+    const c=s[i];
+    if(/[\d.]/.test(c)){let j=i;while(j<s.length&&/[\d.]/.test(s[j]))j++;const v=s.slice(i,j);if(v==='.'||(v.match(/\./g)||[]).length>1)throw 0;t.push({n:parseFloat(v)});i=j;continue}
+    if('+-*/%()'.includes(c)){t.push(c);i++;continue}
+    throw 0;
+  }
+  const out=[];
+  for(const x of t){const p=out[out.length-1];if(p!==undefined&&(x==='('||typeof x==='object')&&(typeof p==='object'||p===')'||p==='%'))out.push('*');out.push(x)}
+  return out;
+}
+function calc(s){
+  const t=tokens(s);let i=0;
+  const peek=()=>t[i];
+  function expr(){let v=term();while(peek()==='+'||peek()==='-'){const o=t[i++];const r=term();v=o==='+'?v+r:v-r}return v}
+  function term(){let v=fac();while(peek()==='*'||peek()==='/'){const o=t[i++];const r=fac();v=o==='*'?v*r:v/r}return v}
+  function fac(){if(peek()==='-'){i++;return -fac()}if(peek()==='+'){i++;return fac()}let v=prim();while(peek()==='%'){i++;v=v/100}return v}
+  function prim(){const x=t[i++];if(x===undefined)throw 0;if(typeof x==='object')return x.n;if(x==='('){const v=expr();if(peek()===')')i++;return v}throw 0}
+  const v=expr();if(i<t.length)throw 0;return v;
+}
+function fmt(v){
+  if(!isFinite(v))return null;
+  if(Math.abs(v)>=1e15||(Math.abs(v)<1e-9&&v!==0))return v.toExponential(8).replace(/\.?0+e/,'e');
+  return String(parseFloat(v.toPrecision(12)));
+}
+function tryCalc(s){try{return fmt(calc(s))}catch(_){return null}}
+
+function lastNum(){const m=e.match(/[\d.]*$/);return m?m[0]:''}
+function lastCh(){return e.slice(-1)}
+
+function press(k){
+  if(k==='ac'){e='';prev='';done=false;armed=false;N='';save();return}
+  if(k==='='){
+    if(armed){prev=e;e=N;armed=false;N='';save();done=true;return}
+    if(!e)return;
+    const r=tryCalc(e);if(r===null)return;
+    prev=e;e=r;done=true;return;
+  }
+  if(k==='.'&&!armed&&!done&&/^\d+$/.test(e)){N=e;armed=true;save();e='';prev='';return}
+  if(done){
+    if(/\d|\./.test(k)||k==='par'){e='';}
+    prev='';done=false;
+    if(k==='bs'){e='';return}
+  }
+  if(/^\d$/.test(k)){if(lastNum()==='0')e=e.slice(0,-1);e+=k;return}
+  if(k==='.'){const n=lastNum();if(n.includes('.'))return;e+=n===''?'0.':'.';return}
+  if(OPS.includes(k)){
+    if(e===''){if(k==='−')e='−';return}
+    if(OPS.includes(lastCh())){if(e.length===1)return;e=e.slice(0,-1)}
+    if(lastCh()==='(' && k!=='−')return;
+    e+=k;return;
+  }
+  if(k==='%'){if(/[\d)%]/.test(lastCh()))e+='%';return}
+  if(k==='par'){
+    const open=(e.match(/\(/g)||[]).length-(e.match(/\)/g)||[]).length;
+    if(open>0&&/[\d)%]/.test(lastCh()))e+=')';else e+='(';
+    return;
+  }
+  if(k==='bs'){e=e.slice(0,-1);return}
+}
+
+function size(len){return len<=8?64:len<=11?50:len<=14?40:len<=20?32:26}
+function shown(){
+  if(done)return e;
+  let s=e.replace(/[^\d.]+$/,'');
+  if(s===''&&e==='−')return '−';
+  const m=s.match(/[\d.]+$/);if(!m)return '';
+  const i=s.length-m[0].length;
+  const neg=s[i-1]==='−'&&(i-1===0||'+−×÷('.includes(s[i-2]));
+  return (neg?'−':'')+m[0];
+}
+function render(){
+  const d=shown();
+  $p.textContent='';
+  $e.textContent=d;
+  $e.style.fontSize=size(d.length)+'px';
+  if(!done){const c=document.createElement('span');c.className='cur';$e.appendChild(c)}
+  $v.textContent='';
+}
+
+document.getElementById('pad').addEventListener('click',ev=>{
+  const b=ev.target.closest('.k');if(!b)return;
+  press(b.dataset.k);render();
+});
+document.addEventListener('dblclick',ev=>ev.preventDefault());
+load();render();
+}
+</script>
+</body>
+</html>
